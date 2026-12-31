@@ -24,6 +24,9 @@ interface UIOverlayProps {
   hoveredTile: TileData | null;
   isMuted: boolean;
   onToggleMute: () => void;
+  activeOrdinancesCount: number;
+  netDailyIncome: number;
+  onOpenPolicies: () => void;
 }
 
 const tools: ToolType[] = [
@@ -146,6 +149,9 @@ const UIOverlay: React.FC<UIOverlayProps> = ({
   hoveredTile,
   isMuted,
   onToggleMute,
+  activeOrdinancesCount,
+  netDailyIncome,
+  onOpenPolicies,
 }) => {
   const newsRef = useRef<HTMLDivElement>(null);
   const brokenCount = damagedCount + destroyedCount;
@@ -175,42 +181,72 @@ const UIOverlay: React.FC<UIOverlayProps> = ({
         
         {/* Stats + Recovery Status */}
         <div className="flex flex-col gap-2 w-full md:w-auto">
-          <div className="bg-gray-900/90 text-white p-2 md:p-3 rounded-xl border border-gray-700 shadow-2xl backdrop-blur-md flex gap-3 md:gap-6 items-center justify-between md:justify-start w-full md:w-auto">
+          <div className="bg-gray-900/90 text-white p-2 md:p-3 rounded-xl border border-gray-700 shadow-2xl backdrop-blur-md flex gap-3 md:gap-5 items-center justify-between md:justify-start w-full md:w-auto">
             <div className="flex flex-col">
               <span className="text-[8px] md:text-[10px] text-gray-400 uppercase font-bold tracking-widest">Treasury</span>
-              <span className="text-lg md:text-2xl font-black text-green-400 font-mono drop-shadow-md">${stats.money.toLocaleString()}</span>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-lg md:text-2xl font-black text-green-400 font-mono tabular-nums drop-shadow-md">${stats.money.toLocaleString()}</span>
+                {netDailyIncome !== 0 && (
+                  <span className={`text-[10px] md:text-xs font-mono tabular-nums font-semibold ${netDailyIncome > 0 ? 'text-emerald-300' : 'text-red-400'}`}>
+                    {netDailyIncome > 0 ? `+$${netDailyIncome}` : `-$${Math.abs(netDailyIncome)}`}/d
+                  </span>
+                )}
+              </div>
             </div>
             <div className="w-px h-6 md:h-8 bg-gray-700"></div>
             <div className="flex flex-col">
               <span className="text-[8px] md:text-[10px] text-gray-400 uppercase font-bold tracking-widest">Citizens</span>
-              <span className="text-base md:text-xl font-bold text-blue-300 font-mono drop-shadow-md">{stats.population.toLocaleString()}</span>
+              <span className="text-base md:text-xl font-bold text-blue-300 font-mono tabular-nums drop-shadow-md">{stats.population.toLocaleString()}</span>
             </div>
             <div className="w-px h-6 md:h-8 bg-gray-700"></div>
             <div className="flex flex-col items-end">
               <span className="text-[8px] md:text-[10px] text-gray-400 uppercase font-bold tracking-widest">Day</span>
-              <span className="text-base md:text-lg font-bold text-white font-mono">{stats.day}</span>
+              <span className="text-base md:text-lg font-bold text-white font-mono tabular-nums">{stats.day}</span>
             </div>
             <div className="w-px h-6 md:h-8 bg-gray-700"></div>
-            <button
-              onClick={onToggleMute}
-              className="p-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-600 text-gray-300 hover:text-white transition-colors cursor-pointer"
-              title={isMuted ? 'Unmute sound effects' : 'Mute sound effects'}
-              aria-label={isMuted ? 'Unmute sound effects' : 'Mute sound effects'}
-            >
-              {isMuted ? (
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M11 5L6 9H2v6h4l5 4V5z" />
-                  <line x1="23" y1="9" x2="17" y2="15" />
-                  <line x1="17" y1="9" x2="23" y2="15" />
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={onOpenPolicies}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                  activeOrdinancesCount > 0
+                    ? 'bg-cyan-950/80 hover:bg-cyan-900/80 border-cyan-500/60 text-cyan-200'
+                    : 'bg-gray-800 hover:bg-gray-700 border-gray-600 text-gray-200 hover:text-white'
+                }`}
+                title="Open City Ordinances panel to enact or repeal laws"
+              >
+                <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 3v18" />
+                  <path d="M5 7h14" />
+                  <path d="M5 7l-2 6h4l-2-6z" />
+                  <path d="M19 7l-2 6h4l-2-6z" />
+                  <path d="M8 21h8" />
                 </svg>
-              ) : (
-                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M11 5L6 9H2v6h4l5 4V5z" />
-                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                </svg>
-              )}
-            </button>
+                <span>Policies</span>
+                {activeOrdinancesCount > 0 && (
+                  <span className="font-mono tabular-nums text-cyan-300">({activeOrdinancesCount})</span>
+                )}
+              </button>
+              <button
+                onClick={onToggleMute}
+                className="p-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 border border-gray-600 text-gray-300 hover:text-white transition-colors cursor-pointer shrink-0"
+                title={isMuted ? 'Unmute sound effects' : 'Mute sound effects'}
+                aria-label={isMuted ? 'Unmute sound effects' : 'Mute sound effects'}
+              >
+                {isMuted ? (
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M11 5L6 9H2v6h4l5 4V5z" />
+                    <line x1="23" y1="9" x2="17" y2="15" />
+                    <line x1="17" y1="9" x2="23" y2="15" />
+                  </svg>
+                ) : (
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M11 5L6 9H2v6h4l5 4V5z" />
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                  </svg>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Persistent Damage & Repair-All Bar when buildings need attention */}

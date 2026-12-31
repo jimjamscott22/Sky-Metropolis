@@ -14,6 +14,7 @@ import {
   DisasterEvent,
   DisasterType,
   TileCondition,
+  OrdinanceId,
 } from './types';
 import {
   GRID_SIZE,
@@ -23,10 +24,13 @@ import {
   DISASTER_SETTINGS,
   DISASTER_CONFIGS,
   getRepairCost,
+  ORDINANCES_BY_ID,
+  calculatePolicyModifiers,
 } from './constants';
 import IsoMap from './components/IsoMap';
 import UIOverlay from './components/UIOverlay';
 import StartScreen from './components/StartScreen';
+import OrdinancePanel from './components/OrdinancePanel';
 import { generateCityGoal, generateNewsEvent } from './services/geminiService';
 import {
   playBuildSound,
@@ -34,6 +38,7 @@ import {
   playRepairSound,
   playRewardSound,
   playDisasterSound,
+  playPolicySound,
   setSoundMuted,
 } from './utils/sound';
 
@@ -50,12 +55,19 @@ const createInitialGrid = (): Grid => {
   return grid;
 };
 
-const pickWeightedDisasterType = (): DisasterType => {
+const pickWeightedDisasterType = (
+  weights?: Record<DisasterType, number>
+): DisasterType => {
   const configs = Object.values(DISASTER_CONFIGS);
-  const totalWeight = configs.reduce((sum, cfg) => sum + cfg.weight, 0);
+  const getWeight = (type: DisasterType, fallback: number) =>
+    weights ? weights[type] : fallback;
+  const totalWeight = configs.reduce(
+    (sum, cfg) => sum + getWeight(cfg.type, cfg.weight),
+    0
+  );
   let roll = Math.random() * totalWeight;
   for (const cfg of configs) {
-    roll -= cfg.weight;
+    roll -= getWeight(cfg.type, cfg.weight);
     if (roll <= 0) return cfg.type;
   }
   return 'fire';
@@ -75,6 +87,10 @@ function App() {
   // --- Disaster State ---
   const [activeDisaster, setActiveDisaster] = useState<DisasterEvent | null>(null);
 
+  // --- Ordinance Policy State ---
+  const [activeOrdinances, setActiveOrdinances] = useState<OrdinanceId[]>([]);
+  const [isPolicyPanelOpen, setIsPolicyPanelOpen] = useState(false);
+
   // --- AI State ---
   const [currentGoal, setCurrentGoal] = useState<AIGoal | null>(null);
   const [isGeneratingGoal, setIsGeneratingGoal] = useState(false);
@@ -85,6 +101,8 @@ function App() {
   const statsRef = useRef(stats);
   const goalRef = useRef(currentGoal);
   const aiEnabledRef = useRef(aiEnabled);
+  const activeOrdinancesRef = useRef(activeOrdinances);
+  const isPolicyPanelOpenRef = useRef(isPolicyPanelOpen);
   const lastDisasterDayRef = useRef(0);
 
   // Sync refs
@@ -92,25 +110,54 @@ function App() {
   useEffect(() => { statsRef.current = stats; }, [stats]);
   useEffect(() => { goalRef.current = currentGoal; }, [currentGoal]);
   useEffect(() => { aiEnabledRef.current = aiEnabled; }, [aiEnabled]);
+  useEffect(() => { activeOrdinancesRef.current = activeOrdinances; }, [activeOrdinances]);
+  useEffect(() => { isPolicyPanelOpenRef.current = isPolicyPanelOpen; }, [isPolicyPanelOpen]);
 
-  // Derived city damage metrics
-  const { damagedCount, destroyedCount, totalRepairCost } = useMemo(() => {
+  // Derived city policy modifiers
+  const policyModifiers = useMemo(
+    () => calculatePolicyModifiers(activeOrdinances),
+    [activeOrdinances]
+  );
+
+  // Derived city damage & live daily projection metrics
+  const { damagedCount, destroyedCount, totalRepairCost, netDailyIncome, netDailyPopGrowth } = useMemo(() => {
     let damaged = 0;
     let destroyed = 0;
     let totalCost = 0;
+    let baseIncome = 0;
+    let basePopGrowth = 0;
 
     grid.forEach((row) =>
       row.forEach((tile) => {
-        if (tile.buildingType !== BuildingType.None && tile.condition && tile.condition !== 'intact') {
-          if (tile.condition === 'damaged') damaged += 1;
-          if (tile.condition === 'destroyed') destroyed += 1;
-          totalCost += getRepairCost(tile.buildingType, tile.condition);
+        if (tile.buildingType !== BuildingType.None) {
+          if (tile.condition && tile.condition !== 'intact') {
+            if (tile.condition === 'damaged') damaged += 1;
+            if (tile.condition === 'destroyed') destroyed += 1;
+            totalCost += getRepairCost(tile.buildingType, tile.condition);
+          } else {
+            const cfg = BUILDINGS[tile.buildingType];
+            baseIncome += cfg.incomeGen;
+            basePopGrowth += cfg.popGen;
+          }
         }
       })
     );
 
-    return { damagedCount: damaged, destroyedCount: destroyed, totalRepairCost: totalCost };
-  }, [grid]);
+    const projectedIncome =
+      Math.round(baseIncome * policyModifiers.incomeMultiplier) - policyModifiers.totalDailyCost;
+    const projectedPop =
+      basePopGrowth > 0
+        ? Math.max(1, Math.round(basePopGrowth * policyModifiers.popGrowthMultiplier))
+        : 0;
+
+    return {
+      damagedCount: damaged,
+      destroyedCount: destroyed,
+      totalRepairCost: totalCost,
+      netDailyIncome: projectedIncome,
+      netDailyPopGrowth: projectedPop,
+    };
+  }, [grid, policyModifiers]);
 
   // --- AI Logic Wrappers ---
 
@@ -155,7 +202,8 @@ function App() {
       const intactBuildings = intactTiles.filter((t) => t.buildingType !== BuildingType.Road);
       const candidatePool = intactBuildings.length >= 2 ? intactBuildings : intactTiles;
 
-      const disasterType = pickWeightedDisasterType();
+      const policyMods = calculatePolicyModifiers(activeOrdinancesRef.current);
+      const disasterType = pickWeightedDisasterType(policyMods.disasterWeights);
       const cfg = DISASTER_CONFIGS[disasterType];
       const desiredCount = Math.min(
         candidatePool.length,
@@ -283,7 +331,11 @@ function App() {
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setSelectedTool('PAN');
+        if (isPolicyPanelOpenRef.current) {
+          setIsPolicyPanelOpen(false);
+        } else {
+          setSelectedTool('PAN');
+        }
       }
     };
 
@@ -316,15 +368,24 @@ function App() {
       const resCount = buildingCounts[BuildingType.Residential] || 0;
       const maxPop = resCount * 50;
 
+      // Apply enacted city ordinance modifiers
+      const policyMods = calculatePolicyModifiers(activeOrdinancesRef.current);
+      const adjustedIncome =
+        Math.round(dailyIncome * policyMods.incomeMultiplier) - policyMods.totalDailyCost;
+      const adjustedPopGrowth =
+        dailyPopGrowth > 0
+          ? Math.max(1, Math.round(dailyPopGrowth * policyMods.popGrowthMultiplier))
+          : 0;
+
       // 2. Update Stats
       const nextDay = statsRef.current.day + 1;
       setStats((prev) => {
-        let newPop = prev.population + dailyPopGrowth;
+        let newPop = prev.population + adjustedPopGrowth;
         if (newPop > maxPop) newPop = maxPop;
         if (resCount === 0 && prev.population > 0) newPop = Math.max(0, prev.population - 5);
 
         const newStats = {
-          money: prev.money + dailyIncome,
+          money: Math.max(0, prev.money + adjustedIncome),
           population: newPop,
           day: prev.day + 1,
         };
@@ -347,13 +408,13 @@ function App() {
         return newStats;
       });
 
-      // 4. Random Disaster Check
+      // 4. Random Disaster Check (adjusted by enacted safety/deregulation laws)
       const canDisasterOccur =
         nextDay >= DISASTER_SETTINGS.MIN_DAY_FOR_DISASTER &&
         intactTotalCount >= DISASTER_SETTINGS.MIN_BUILDINGS_FOR_DISASTER &&
         nextDay - lastDisasterDayRef.current >= DISASTER_SETTINGS.COOLDOWN_DAYS;
 
-      if (canDisasterOccur && Math.random() < DISASTER_SETTINGS.CHANCE_PER_TICK) {
+      if (canDisasterOccur && Math.random() < policyMods.effectiveDisasterChance) {
         triggerRandomDisaster(gridRef.current, nextDay);
       } else {
         // 5. Trigger ambient news
@@ -567,6 +628,45 @@ function App() {
     }
   };
 
+  const handleToggleOrdinance = useCallback(
+    (id: OrdinanceId) => {
+      const ordinance = ORDINANCES_BY_ID[id];
+      if (!ordinance) return;
+
+      const isCurrentlyActive = activeOrdinancesRef.current.includes(id);
+      const nextOrdinances = isCurrentlyActive
+        ? activeOrdinancesRef.current.filter((item) => item !== id)
+        : [...activeOrdinancesRef.current, id];
+
+      setActiveOrdinances(nextOrdinances);
+      playPolicySound(!isCurrentlyActive);
+
+      const actionText = isCurrentlyActive ? 'repealed' : 'enacted';
+      const summary = `City Hall ${actionText} ${ordinance.name}.`;
+      addNewsItem({
+        id: `${Date.now()}.${Math.random()}`,
+        text: summary,
+        type: isCurrentlyActive ? 'neutral' : 'positive',
+      });
+
+      if (aiEnabledRef.current) {
+        fetchNews(summary);
+      }
+    },
+    [addNewsItem, fetchNews]
+  );
+
+  const handleRepealAllOrdinances = useCallback(() => {
+    if (activeOrdinancesRef.current.length === 0) return;
+    setActiveOrdinances([]);
+    playPolicySound(false);
+    addNewsItem({
+      id: `${Date.now()}.${Math.random()}`,
+      text: 'City Hall repealed all active municipal ordinances.',
+      type: 'neutral',
+    });
+  }, [addNewsItem]);
+
   const handleToggleMute = useCallback(() => {
     setIsMuted((prev) => {
       const next = !prev;
@@ -615,6 +715,23 @@ function App() {
           hoveredTile={hoveredTile}
           isMuted={isMuted}
           onToggleMute={handleToggleMute}
+          activeOrdinancesCount={activeOrdinances.length}
+          netDailyIncome={netDailyIncome}
+          onOpenPolicies={() => setIsPolicyPanelOpen(true)}
+        />
+      )}
+
+      {/* Ordinance Policy Panel */}
+      {gameStarted && (
+        <OrdinancePanel
+          isOpen={isPolicyPanelOpen}
+          onClose={() => setIsPolicyPanelOpen(false)}
+          activeOrdinances={activeOrdinances}
+          onToggleOrdinance={handleToggleOrdinance}
+          onRepealAll={handleRepealAllOrdinances}
+          policyModifiers={policyModifiers}
+          netDailyIncome={netDailyIncome}
+          netDailyPopGrowth={netDailyPopGrowth}
         />
       )}
 

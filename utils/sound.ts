@@ -97,3 +97,12 @@ export const playDisasterSound = (type: DisasterType) => {
     playTone(440, 330, 0.18, 'square', 0.04, 0.22);
   }
 };
+
+export const playPolicySound = (enacting: boolean) => {
+  if (enacting) {
+    playTone(349.23, 440, 0.1, 'triangle', 0.06, 0);
+    playTone(440, 587.33, 0.14, 'triangle', 0.06, 0.07);
+  } else {
+    playTone(440, 329.63, 0.12, 'triangle', 0.05, 0);
+  }
+};

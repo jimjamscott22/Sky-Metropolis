@@ -70,3 +70,36 @@ export interface DisasterEvent {
   affectedTiles: { x: number; y: number }[];
   timestamp: number;
 }
+
+export type OrdinanceCategory = 'economy' | 'civic' | 'safety';
+
+export type OrdinanceId =
+  | 'tax_incentives'
+  | 'green_energy'
+  | 'industrial_deregulation'
+  | 'homestead_grant'
+  | 'fire_codes'
+  | 'seismic_retrofit'
+  | 'storm_hardening'
+  | 'austerity_levy';
+
+export interface OrdinanceConfig {
+  id: OrdinanceId;
+  name: string;
+  category: OrdinanceCategory;
+  summary: string;
+  dailyCost: number;
+  incomeMultiplier: number; // additive modifier, e.g. 0.25 = +25%
+  popGrowthMultiplier: number; // additive modifier, e.g. 0.25 = +25%
+  disasterChanceMultiplier: number; // additive modifier, e.g. -0.25 = -25%
+  disasterWeightModifiers?: Partial<Record<DisasterType, number>>; // multiplicative per-hazard weight
+}
+
+export interface PolicyModifiers {
+  totalDailyCost: number;
+  incomeMultiplier: number;
+  popGrowthMultiplier: number;
+  disasterChanceMultiplier: number;
+  effectiveDisasterChance: number;
+  disasterWeights: Record<DisasterType, number>;
+}
