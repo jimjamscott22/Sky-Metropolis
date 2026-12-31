@@ -27,6 +27,7 @@ interface UIOverlayProps {
 }
 
 const tools: ToolType[] = [
+  'PAN',
   BuildingType.None, // Bulldoze
   'REPAIR',
   BuildingType.Road,
@@ -43,8 +44,34 @@ const ToolButton: React.FC<{
   money: number;
   brokenCount?: number;
 }> = ({ type, isSelected, onClick, money, brokenCount = 0 }) => {
+  const isPan = type === 'PAN';
   const isRepair = type === 'REPAIR';
   const isBulldoze = type === BuildingType.None;
+
+  if (isPan) {
+    return (
+      <button
+        onClick={onClick}
+        className={`
+          relative flex flex-col items-center justify-center rounded-lg border-2 transition-all shadow-lg backdrop-blur-sm flex-shrink-0
+          w-14 h-14 md:w-16 md:h-16 cursor-pointer
+          ${isSelected ? 'border-cyan-300 bg-cyan-500/25 scale-110 z-10' : 'border-gray-600 bg-gray-900/80 hover:bg-gray-800'}
+        `}
+        title="Strictly pan mode — move camera freely without placing buildings (Esc)"
+      >
+        <div className={`w-6 h-6 md:w-8 md:h-8 rounded mb-0.5 md:mb-1 border border-black/30 shadow-inner flex items-center justify-center ${isSelected ? 'bg-cyan-400 text-gray-950' : 'bg-slate-700 text-slate-100'}`}>
+          <svg className="w-4 h-4 md:w-5 md:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2" />
+            <path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2" />
+            <path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8" />
+            <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
+          </svg>
+        </div>
+        <span className="text-[8px] md:text-[10px] font-bold text-white uppercase tracking-wider drop-shadow-md leading-none">Pan</span>
+        <span className="text-[8px] md:text-[9px] font-mono leading-none text-cyan-300">ESC</span>
+      </button>
+    );
+  }
 
   if (isRepair) {
     return (

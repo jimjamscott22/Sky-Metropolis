@@ -277,6 +277,20 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameStarted]);
 
+  // --- Keyboard Shortcuts ---
+  useEffect(() => {
+    if (!gameStarted) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedTool('PAN');
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [gameStarted]);
+
   // --- Game Loop ---
   useEffect(() => {
     if (!gameStarted) return;
@@ -359,6 +373,8 @@ function App() {
       const currentGrid = gridRef.current;
       const currentStats = statsRef.current;
       const tool = selectedTool;
+
+      if (tool === 'PAN') return;
 
       if (x < 0 || x >= GRID_SIZE || y < 0 || y >= GRID_SIZE) return;
 

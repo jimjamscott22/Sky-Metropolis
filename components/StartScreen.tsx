@@ -19,9 +19,16 @@ const StartScreen: React.FC<StartScreenProps> = ({ onStart }) => {
         <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none"></div>
         
         <div className="relative z-10">
-            <h1 className="text-5xl font-black mb-2 bg-gradient-to-br from-white via-cyan-200 to-blue-400 bg-clip-text text-transparent tracking-tight">
-            SkyMetropolis
-            </h1>
+            <div className="flex items-center gap-3.5 mb-2">
+              <img
+                src="/favicon.svg"
+                alt="SkyMetropolis icon"
+                className="w-12 h-12 rounded-xl shadow-lg border border-cyan-400/30 flex-shrink-0"
+              />
+              <h1 className="text-4xl sm:text-5xl font-black bg-gradient-to-br from-white via-cyan-200 to-blue-400 bg-clip-text text-transparent tracking-tight leading-none">
+                SkyMetropolis
+              </h1>
+            </div>
             <p className="text-slate-400 mb-8 text-sm font-medium uppercase tracking-widest">
             Isometric City Builder
             </p>

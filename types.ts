@@ -15,7 +15,7 @@ export type TileCondition = 'intact' | 'damaged' | 'destroyed';
 
 export type DisasterType = 'fire' | 'earthquake' | 'storm' | 'meteor';
 
-export type ToolType = BuildingType | 'REPAIR';
+export type ToolType = BuildingType | 'REPAIR' | 'PAN';
 
 export interface BuildingConfig {
   type: BuildingType;

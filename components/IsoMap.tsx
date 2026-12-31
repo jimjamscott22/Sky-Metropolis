@@ -735,13 +735,14 @@ interface GroundTileProps {
     x: number;
     y: number;
     grid: Grid;
+    isPanMode: boolean;
     onHover: (x: number, y: number) => void;
     onLeave: () => void;
     onClick: (x: number, y: number) => void;
 }
 
 // Ground Tile: Handles pointer events and forms base terrain
-const GroundTile = React.memo(({ type, condition = 'intact', x, y, grid, onHover, onLeave, onClick }: GroundTileProps) => {
+const GroundTile = React.memo(({ type, condition = 'intact', x, y, grid, isPanMode, onHover, onLeave, onClick }: GroundTileProps) => {
   const [wx, _, wz] = gridToWorld(x, y);
   
   let color = '#10b981';
@@ -769,9 +770,10 @@ const GroundTile = React.memo(({ type, condition = 'intact', x, y, grid, onHover
         receiveShadow castShadow
         onPointerEnter={(e) => { e.stopPropagation(); onHover(x, y); }}
         onPointerOut={(e) => { e.stopPropagation(); onLeave(); }}
-        onPointerDown={(e) => {
+        onClick={(e) => {
+            if (isPanMode) return;
             e.stopPropagation();
-            if (e.button === 0) onClick(x, y);
+            if (e.button === 0 && e.delta <= 5) onClick(x, y);
         }}
     >
       <boxGeometry args={[1, thickness, 1]} />
@@ -897,12 +899,14 @@ const IsoMap: React.FC<IsoMapProps> = ({ grid, onTileClick, hoveredTool, populat
   }, [currentHoveredData, onHoverTileChange]);
 
   // Preview Logic
+  const isPanMode = hoveredTool === 'PAN';
   const isRepairTool = hoveredTool === 'REPAIR';
   const isBulldoze = hoveredTool === BuildingType.None;
   const hoveredCondition = currentHoveredData?.condition ?? 'intact';
   const isHoveredBroken = !!currentHoveredData && currentHoveredData.buildingType !== BuildingType.None && hoveredCondition !== 'intact';
 
   const showBuildPreview =
+    !isPanMode &&
     !isRepairTool &&
     !isBulldoze &&
     hoveredTile &&
@@ -936,7 +940,7 @@ const IsoMap: React.FC<IsoMapProps> = ({ grid, onTileClick, hoveredTool, populat
     : '#000000';
 
   return (
-    <div className="absolute inset-0 bg-sky-900 touch-none">
+    <div className={`absolute inset-0 bg-sky-900 touch-none ${isPanMode ? 'cursor-grab active:cursor-grabbing' : ''}`}>
       <Canvas shadows dpr={[1, 1.5]} gl={{ antialias: true }}>
         <OrthographicCamera makeDefault zoom={45} position={[20, 20, 20]} near={-100} far={200} />
         
@@ -980,6 +984,7 @@ const IsoMap: React.FC<IsoMapProps> = ({ grid, onTileClick, hoveredTool, populat
                       condition={tileCondition}
                       x={x} y={y} 
                       grid={grid}
+                      isPanMode={isPanMode}
                       onHover={handleHover}
                       onLeave={handleLeave}
                       onClick={onTileClick}
@@ -1038,7 +1043,7 @@ const IsoMap: React.FC<IsoMapProps> = ({ grid, onTileClick, hoveredTool, populat
               )}
 
               {/* Highlight */}
-              {hoveredTile && (
+              {hoveredTile && !isPanMode && (
                 <Cursor 
                   x={hoveredTile.x} 
                   y={hoveredTile.y} 
